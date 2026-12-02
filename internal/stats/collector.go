@@ -174,8 +174,8 @@ type Snapshot struct {
 	Uptime               string              `json:"uptime"`
 	CB                   []CBState           `json:"cb"`
 	Curves               []HitRateCurve      `json:"curves"`
-	LatencyCurve         []float64           `json:"latency_curve"`  // 命中成功耗时序列（秒），每个点=一次成功尝试的耗时
-	LatencyCurves        []HitRateCurve      `json:"latency_curves"` // 同一成功样本口径，0=汇总，其余按优先级独立采样
+	LatencyCurve         []float64           `json:"latency_curve"`  // 端到端首响序列（秒）：客户端请求进入代理→成功尝试收到上游 200 响应头，含排队/429 重试/退避/换号
+	LatencyCurves        []HitRateCurve      `json:"latency_curves"` // 同一端到端首响口径，0=汇总，其余按优先级独立采样
 	ModelLatencyCurves   []ModelLatencyCurve `json:"model_latency_curves"`
 	TrendRequestSeq      uint64              `json:"trend_request_seq"`
 	ConfiguredPriorities []int               `json:"configured_priorities"` // 由运行中的 YAML 配置填充，历史记录不参与
@@ -413,15 +413,24 @@ func (c *Collector) record(requestID, name, modelID string, priority int, succes
 		}
 		pw.push(success)
 		c.prioSeries[priority] = c.prioSeries[priority].pushBounded(trendPoint{value: pw.rate(), request: requestSeq, success: success}, hitRateSeriesCap)
-		// Latency curve: only successful attempts ("hit") record their duration.
-		if success {
-			point := trendPoint{value: latency.Seconds(), request: requestSeq}
-			c.latencySeries = c.latencySeries.push(point)
-			c.prioLatency[priority] = c.prioLatency[priority].push(point)
-			if modelID != "" {
-				c.modelLatency[modelID] = c.modelLatency[modelID].push(point)
-			}
-		}
+	}
+}
+
+// RecordFirstResponse pushes one end-to-end first-response sample: from the
+// proxy receiving the agent's request to the first upstream 200 response
+// header, including queueing, failed attempts (429s), retry backoff and
+// account/priority switches in between. Called once per successful client
+// request; the per-attempt record() path never feeds the latency curves.
+func (c *Collector) RecordFirstResponse(requestID, modelID string, priority int, d time.Duration) {
+	defer c.revision.Add(1)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	requestSeq := c.trendIDs[requestID]
+	point := trendPoint{value: d.Seconds(), request: requestSeq}
+	c.latencySeries = c.latencySeries.push(point)
+	c.prioLatency[priority] = c.prioLatency[priority].push(point)
+	if modelID != "" {
+		c.modelLatency[modelID] = c.modelLatency[modelID].push(point)
 	}
 }
 

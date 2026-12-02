@@ -194,7 +194,7 @@ test('dashboard handles log bursts, stable polls, priorities and responsive view
     const legend = priority => page.locator('#latencyLegend button[data-priority="' + priority + '"]');
     const assertMean = async (priority, value, count) => {
       assert.match(await legend(priority).innerText(), new RegExp('平均 ' + value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
-      assert.match(await legend(priority).getAttribute('aria-label'), new RegExp('平均成功耗时 .*，' + count + ' 次成功尝试'));
+      assert.match(await legend(priority).getAttribute('aria-label'), new RegExp('平均端到端首响 .*，' + count + ' 个成功请求'));
     };
     await assertMean(0, '16.6 s', 5);
     await assertMean(1, '4.33 s', 3);

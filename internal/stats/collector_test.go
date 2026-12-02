@@ -164,8 +164,11 @@ func TestTrendsAssociateAttemptsWithClientRequestsAndSuccessfulModels(t *testing
 	}
 	c.Record("r105", "p", "model-a", 1, false, 429, "limit", time.Second)
 	c.Record("r105", "p", "model-a", 1, true, 200, "", 2*time.Second)
+	c.RecordFirstResponse("r105", "model-a", 1, 12*time.Second)
 	c.Record("r6", "q", "model-b", 2, true, 200, "", 3*time.Second)
+	c.RecordFirstResponse("r6", "model-b", 2, 13*time.Second)
 	c.Record("r5", "p", "model-a", 1, true, 200, "", 4*time.Second)
+	c.RecordFirstResponse("r5", "model-a", 1, 14*time.Second)
 	c.RecordCanceled("r104", "p", "model-a", 1, "client left", time.Second)
 
 	snapshot := c.Snapshot()
@@ -176,14 +179,15 @@ func TestTrendsAssociateAttemptsWithClientRequestsAndSuccessfulModels(t *testing
 	if !slices.Equal(snapshot.Curves[0].Successes, []bool{false, true, true, true}) {
 		t.Fatalf("rate outcomes were not retained: %+v", snapshot.Curves[0])
 	}
-	if !slices.Equal(snapshot.LatencyCurves[0].Requests, []uint64{105, 6, 0}) {
-		t.Fatalf("latency curve must contain successful samples only: %+v", snapshot.LatencyCurves[0])
+	if !slices.Equal(snapshot.LatencyCurves[0].Requests, []uint64{105, 6, 0}) ||
+		!slices.Equal(snapshot.LatencyCurves[0].Points, []float64{12, 13, 14}) {
+		t.Fatalf("latency curve must keep only recorded first responses: %+v", snapshot.LatencyCurves[0])
 	}
 	models := snapshot.ModelLatencyCurves
-	if len(models) != 2 || models[0].Model != "model-a" || !slices.Equal(models[0].Points, []float64{2, 4}) ||
+	if len(models) != 2 || models[0].Model != "model-a" || !slices.Equal(models[0].Points, []float64{12, 14}) ||
 		!slices.Equal(models[0].Requests, []uint64{105, 0}) || models[1].Model != "model-b" ||
-		!slices.Equal(models[1].Points, []float64{3}) || !slices.Equal(models[1].Requests, []uint64{6}) {
-		t.Fatalf("model samples must preserve successful durations and request order: %+v", models)
+		!slices.Equal(models[1].Points, []float64{13}) || !slices.Equal(models[1].Requests, []uint64{6}) {
+		t.Fatalf("model samples must preserve first responses and request order: %+v", models)
 	}
 }
 
@@ -299,22 +303,27 @@ func TestClassifyErrorDistinguishesExhaustedPlanFromThrottling(t *testing.T) {
 	}
 }
 
-func TestLatencyCurvesSeparatePrioritiesAndExcludeFailedOrCanceled(t *testing.T) {
+func TestLatencyCurvesSeparatePrioritiesAndUseOnlyFirstResponseRecords(t *testing.T) {
 	c := New("")
+	// Attempt records never feed the latency curve: it is client-request
+	// scoped and only RecordFirstResponse contributes, so the successful
+	// attempt's own 2s/4s TTFB must not appear in the series.
 	c.Record("a", "p1", "m", 1, true, 200, "", 2*time.Second)
 	c.Record("b", "p2", "m", 2, false, 429, "rate limit", time.Second)
 	c.RecordCanceled("c", "p1", "m", 1, "canceled", time.Second)
 	c.Record("d", "p2", "m", 2, true, 200, "", 4*time.Second)
+	c.RecordFirstResponse("a", "m", 1, 12*time.Second)
+	c.RecordFirstResponse("d", "m", 2, 14*time.Second)
 	curves := c.Snapshot().LatencyCurves
-	if len(curves) != 3 || len(curves[0].Points) != 2 || curves[1].Priority != 1 || len(curves[1].Points) != 1 || curves[1].Points[0] != 2 || curves[2].Points[0] != 4 {
-		t.Fatalf("incorrect successful-latency series: %+v", curves)
+	if len(curves) != 3 || len(curves[0].Points) != 2 || curves[1].Priority != 1 || len(curves[1].Points) != 1 || curves[1].Points[0] != 12 || curves[2].Points[0] != 14 {
+		t.Fatalf("incorrect end-to-end first-response series: %+v", curves)
 	}
 	curves[1].Points[0] = 999
-	if c.Snapshot().LatencyCurves[1].Points[0] != 2 {
+	if c.Snapshot().LatencyCurves[1].Points[0] != 12 {
 		t.Fatal("snapshot shares mutable storage")
 	}
 	for i := 0; i < 250; i++ {
-		c.Record("bounded", "p1", "m", 1, true, 200, "", time.Second)
+		c.RecordFirstResponse("bounded", "m", 1, time.Second)
 	}
 	if len(c.Snapshot().LatencyCurves[1].Points) != 240 {
 		t.Fatal("per-priority latency curve must be bounded")

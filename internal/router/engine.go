@@ -500,9 +500,9 @@ func (e *Engine) tryGroup(c *gin.Context, body []byte, requestFormat string, str
 			lease = nil
 
 			latency := time.Since(start)
-			// The latency curve charts time-to-first-response: attempt start
-			// -> upstream 200 header. The full transfer duration stays in the
-			// attempt log line; failures keep their wall-clock cost.
+			// Provider statistics and the attempt log keep the attempt-scoped
+			// time-to-first-response (attempt start -> upstream 200 header);
+			// failures keep their wall-clock cost.
 			firstResponse := latency
 			if !probe.at.IsZero() {
 				if d := probe.at.Sub(start); d > 0 {
@@ -513,6 +513,17 @@ func (e *Engine) tryGroup(c *gin.Context, body []byte, requestFormat string, str
 			if fwdErr == nil {
 				c.Set(clientRequestSucceededKey, true)
 				e.stats.Record(middleware.GetReqID(c), provider.Name, provider.ModelID, priority, true, http.StatusOK, "", firstResponse)
+				// The latency curve is client-request scoped end to end: the
+				// agent's request arriving at the proxy until the first
+				// upstream 200 response header, so queueing, 429 retries,
+				// backoff waits and account/priority switches all count.
+				endToEnd := firstResponse
+				if requestStart := clientRequestStart(c); !requestStart.IsZero() && !probe.at.IsZero() {
+					if d := probe.at.Sub(requestStart); d > 0 {
+						endToEnd = d
+					}
+				}
+				e.stats.RecordFirstResponse(middleware.GetReqID(c), provider.ModelID, priority, endToEnd)
 				if counts, ok := probe.usage.Counts(provider.Format); ok {
 					sample := stats.TokenUsage{Input: counts.Input, Output: counts.Output,
 						CachedInput: counts.CachedInput, CacheEligible: counts.CacheEligible}
@@ -1167,6 +1178,18 @@ func (e *Engine) forwardRequestStream(c *gin.Context, body []byte, requestFormat
 type startTimeContextKey struct{}
 
 var startTimeKey = startTimeContextKey{}
+
+// clientRequestStart returns when the agent's request arrived at the proxy.
+// The Logger middleware stamps it before routing; the context value set in
+// HandleRequest (after the body is read) is the fallback used by tests and
+// handlers invoked without the middleware chain.
+func clientRequestStart(c *gin.Context) time.Time {
+	if start := middleware.RequestStartedAt(c); !start.IsZero() {
+		return start
+	}
+	start, _ := c.Request.Context().Value(startTimeKey).(time.Time)
+	return start
+}
 
 const maxPendingSSEBytes = 1 << 20
 

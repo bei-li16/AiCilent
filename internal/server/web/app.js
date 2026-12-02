@@ -456,11 +456,11 @@
         setText(button.children[2], c.label + (kind === 'latency' ? ' 平均 ' : ' ') + value);
         if (kind === 'latency') setText(button.lastChild.firstChild, C.formatCount(c.points.length));
         button.setAttribute('aria-pressed', String(selection.has(c.priority)));
-        button.setAttribute('aria-label', c.label + '曲线' + (kind === 'latency' ? '，平均成功耗时 ' + value + '，' + c.points.length + ' 次成功尝试' : '，滑动成功率 ' + value));
+        button.setAttribute('aria-label', c.label + '曲线' + (kind === 'latency' ? '，平均端到端首响 ' + value + '，' + c.points.length + ' 个成功请求' : '，滑动成功率 ' + value));
         button.dataset.tooltip = (kind === 'latency' ?
           '图例为当前范围内本曲线所有保留成功样本的算术平均，不受其他曲线显隐影响。' +
           (c.priority === 0 ? '汇总使用汇总曲线自身的样本，不重复拼接各优先级。' : '仅统计 ' + c.label + '，不包含其他优先级。') +
-          '每次耗时从本次上游尝试开始，到收到上游 200 响应头（首响）。' :
+          '每次耗时从代理收到客户端请求开始（含排队、429 重试、退避等待与换号），到成功尝试收到上游 200 响应头为止。' :
           (c.precomputed ? '此快照缺少逐次结果，显示服务端预计算的 50 次窗口值。' :
             '每个点为本曲线最近 ' + state.rateWindow + ' 次有效上游尝试的成功率，取消不计入；查看范围只裁剪曲线，不重置窗口。' +
             (c.sampleCounts.at(-1) ? '末点实际窗口 ' + c.sampleCounts.at(-1) + '/' + state.rateWindow + ' 次。' : ''))) +
@@ -468,9 +468,9 @@
       });
       const selected = curves.filter(c => selection.has(c.priority));
       if (kind === 'latency') drawLatencyStatistics(selected);
-      text(kind + 'Caption', selected.length ? (kind === 'latency' ? '独立样本序号 · 图例为各曲线样本均值 · 不含退避' :
+      text(kind + 'Caption', selected.length ? (kind === 'latency' ? '独立样本序号 · 图例为各曲线样本均值 · 含排队、重试退避与换号' :
         '独立样本序号 · 滑动窗口 ' + state.rateWindow + ' 次尝试 · 取消不计入') : '点击图例选择一条或多条曲线');
-      setText($(kind + 'Empty').querySelector('strong'), !selected.length ? '未选择曲线' : kind === 'rate' ? '暂无成功率样本' : '暂无成功耗时样本');
+      setText($(kind + 'Empty').querySelector('strong'), !selected.length ? '未选择曲线' : kind === 'rate' ? '暂无成功率样本' : '暂无成功请求样本');
       drawChart(kind, selected.filter(c => c.points.length), force);
     }
   }
@@ -507,9 +507,9 @@
     const y = value => pad.top + plotHeight - (value - minimum) / (maximum - minimum) * plotHeight;
     state.chartCache[kind] = { signature, series, maxLength, pad, plotWidth, x, y, active: 0, point: null };
     empty.hidden = maxLength > 0;
-    if (!maxLength) { svg.replaceChildren(); svg.setAttribute('aria-label', kind === 'rate' ? '暂无成功率样本' : '暂无成功耗时样本'); hideTooltip(svg); return; }
+    if (!maxLength) { svg.replaceChildren(); svg.setAttribute('aria-label', kind === 'rate' ? '暂无成功率样本' : '暂无成功请求样本'); hideTooltip(svg); return; }
     svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
-    svg.setAttribute('aria-label', (kind === 'rate' ? '上游尝试成功率' : '成功上游尝试耗时') + '，' + maxLength + ' 个独立采样点。左右方向键查看数值。');
+    svg.setAttribute('aria-label', (kind === 'rate' ? '上游尝试成功率' : '成功请求端到端首响') + '，' + maxLength + ' 个独立采样点。左右方向键查看数值。');
     let markup = '';
     for (let i = 0; i <= steps; i++) {
       const value = minimum + (maximum - minimum) * i / steps, at = y(value);

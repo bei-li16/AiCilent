@@ -9,6 +9,9 @@ func TestRateHistoryKeepsBoundedPredecessorsWithoutGrowingDisplayedOrLatencySeri
 	c := New("")
 	const attempts = 700
 	for i := 0; i < attempts; i++ {
+		if i%3 != 0 {
+			c.RecordFirstResponse("request", "model", 1, time.Millisecond)
+		}
 		c.Record("request", "account", "model", 1, i%3 != 0, 200, "", time.Millisecond)
 	}
 	snapshot := c.Snapshot()
