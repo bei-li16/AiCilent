@@ -181,6 +181,8 @@ th{background:#1a2b41;color:#b2c9e7;font-size:11px;border-bottom-color:#405777}t
 .usage-ring-frame { container-type: size; }
 .usage-ring-frame > svg { display: block; width: min(60cqw, 90cqh); height: auto; }
 .usage-ring-empty { stroke: var(--line); }
+.usage-ring-total { fill: var(--text); font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; pointer-events: auto; }
+.usage-ring-total-label { fill: var(--muted); font-size: 10px; letter-spacing: .4px; }
 .usage-ring-segment { transition: stroke-width .14s, opacity .14s, filter .14s; }
 .usage-ring-segment:hover { stroke-width: 22; filter: brightness(1.25); }
 .usage-ring-frame:has(.usage-ring-segment:hover) .usage-ring-segment:not(:hover) { opacity: .45; }

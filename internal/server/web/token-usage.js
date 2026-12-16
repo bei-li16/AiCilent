@@ -239,6 +239,14 @@
       item.append(swatch(color), node('span', 'usage-legend-name', model), node('strong', '', C.formatRate(length)));
       legend.append(item);
     }
+    // Center summary: compact (K/M/B) total for the selected period. Drawn
+    // after the segments so it sits on top; it lives inside the ring's inner
+    // radius (51px), well clear of the 18px-wide stroke.
+    const centerValue = svgNode('text', { x: 80, y: 83, class: 'usage-ring-total', 'text-anchor': 'middle' }, total ? compact.format(total) : '—');
+    const centerLabel = svgNode('text', { x: 80, y: 99, class: 'usage-ring-total-label', 'text-anchor': 'middle' }, total ? 'Token' : '暂无消耗');
+    setUsageTooltip(centerValue, [{ name: rangeLabel + '消耗', value: count.format(total) + ' Token' }]);
+    setUsageTooltip(centerLabel, [{ name: rangeLabel + '消耗', value: count.format(total) + ' Token' }]);
+    chart.append(centerValue, centerLabel);
     const frame = node('div', 'usage-ring-frame');
     frame.append(chart);
     target.replaceChildren(frame, total ? legend : node('p', 'usage-empty', rangeLabel + '暂无用量记录'));
