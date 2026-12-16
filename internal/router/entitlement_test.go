@@ -161,6 +161,17 @@ func TestEntitlementCooldownConfig(t *testing.T) {
 					t.Fatalf("disabled handling still parked the account: %v", err)
 				}
 			}
+			snapshot := e.QuotaSnapshot()
+			until, listed := snapshot["p"]
+			if tc.park != listed {
+				t.Fatalf("QuotaSnapshot lists parked account = %v, want %v", listed, tc.park)
+			}
+			if tc.park {
+				remain := time.Until(until)
+				if remain <= 0 || remain > time.Duration(tc.wantSec)*time.Second {
+					t.Fatalf("QuotaSnapshot remaining = %v, want (0, %ds]", remain, tc.wantSec)
+				}
+			}
 		})
 	}
 }

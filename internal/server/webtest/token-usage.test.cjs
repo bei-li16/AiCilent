@@ -14,21 +14,44 @@ function loadCacheHitPath() {
   return new Function('return ' + match[0])();
 }
 
+function loadRollingHours() {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'web', 'token-usage.js'), 'utf8');
+  const match = source.match(/function rollingHours\(today, hour\) \{[\s\S]*?\n  \}/);
+  assert.ok(match, 'rollingHours helper not found in token-usage.js');
+  return new Function('return ' + match[0])();
+}
+
 const x = i => i * 10;
 const y = v => 100 - v;
 
-test('cacheHitPath skips null buckets without breaking the line', () => {
+const segments = d => ({ moves: (d.match(/M/g) || []).length, curves: (d.match(/C/g) || []).length, lines: (d.match(/L/g) || []).length });
+
+test('cacheHitPath skips null buckets and smooths the line like model curves', () => {
   const cacheHitPath = loadCacheHitPath();
   const { d, dot } = cacheHitPath([null, 20, null, 40, null], x, y);
-  assert.equal(d, 'M10,80L30,60');
+  assert.ok(d.startsWith('M10,80C'), d);
+  assert.ok(d.endsWith('30,60'), d);
+  assert.deepEqual(segments(d), { moves: 1, curves: 1, lines: 0 });
   assert.equal(dot, null);
 });
 
 test('cacheHitPath connects known buckets across gaps in both directions', () => {
   const cacheHitPath = loadCacheHitPath();
   const { d, dot } = cacheHitPath([50, null, null, 80, 10], x, y);
-  assert.equal(d, 'M0,50L30,20L40,90');
+  assert.ok(d.startsWith('M0,50C'), d);
+  assert.ok(d.endsWith('40,90'), d);
+  assert.deepEqual(segments(d), { moves: 1, curves: 2, lines: 0 });
   assert.equal(dot, null);
+});
+
+test('cacheHitPath control-point span follows the actual x distance', () => {
+  const cacheHitPath = loadCacheHitPath();
+  // Adjacent buckets: same one-step interpolation offsets as model curves.
+  const adjacent = cacheHitPath([10, 20], x, y).d;
+  assert.equal(adjacent, 'M0,90C' + (10 - 10 * 2 / 3) + ',90 ' + (10 - 10 / 3) + ',80 10,80');
+  // A skipped bucket widens the control-point span instead of kinking the curve.
+  const gapped = cacheHitPath([10, null, 20], x, y).d;
+  assert.equal(gapped, 'M0,90C' + (20 - 20 * 2 / 3) + ',90 ' + (20 - 20 / 3) + ',80 20,80');
 });
 
 test('cacheHitPath returns a dot for a single known bucket', () => {
@@ -50,4 +73,21 @@ test('cacheHitPath ignores undefined and non-finite buckets like null', () => {
   const { d, dot } = cacheHitPath([undefined, NaN, 30, Infinity], x, y);
   assert.equal(d, 'M20,70');
   assert.deepEqual(dot, { cx: 20, cy: 70 });
+});
+
+test('rollingHours ends at the current hour within one day', () => {
+  const rollingHours = loadRollingHours();
+  const keys = rollingHours('2026-12-12', 9);
+  assert.equal(keys.length, 24);
+  assert.equal(keys[0], '2026-12-11T10');
+  assert.equal(keys[23], '2026-12-12T09');
+});
+
+test('rollingHours crosses midnight into yesterday', () => {
+  const rollingHours = loadRollingHours();
+  const keys = rollingHours('2026-12-12', 2);
+  assert.equal(keys[0], '2026-12-11T03');
+  assert.equal(keys[20], '2026-12-11T23');
+  assert.equal(keys[21], '2026-12-12T00');
+  assert.equal(keys[23], '2026-12-12T02');
 });

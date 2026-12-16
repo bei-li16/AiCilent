@@ -428,3 +428,24 @@ test('empty and legacy success-rate snapshots remain usable', () => {
   assert.deepEqual(curve.points, [20, 40]);
   assert.equal(curve.precomputed, true);
 });
+
+test('quotaRemainingMs measures the remaining park window', () => {
+  const now = Date.parse('2026-12-13T09:00:00Z');
+  const parked = { quota_until: '2026-12-13T09:04:30Z' };
+  assert.equal(C.quotaRemainingMs(parked, now), 270000);
+  assert.equal(C.quotaRemainingMs({ quota_until: '2026-12-13T08:59:00Z' }, now), 0);
+  assert.equal(C.quotaRemainingMs({}, now), 0);
+  assert.equal(C.quotaRemainingMs({ quota_until: 'not-a-date' }, now), 0);
+});
+
+test('formatCountdown renders m:ss and h:mm:ss with ceiling seconds', () => {
+  assert.equal(C.formatCountdown(270000), '4:30');
+  assert.equal(C.formatCountdown(500), '0:01');
+  assert.equal(C.formatCountdown(59000), '0:59');
+  assert.equal(C.formatCountdown(59900), '1:00'); // ceiling: never show 0 while time remains
+  assert.equal(C.formatCountdown(3600000), '1:00:00');
+  assert.equal(C.formatCountdown(3661000), '1:01:01');
+  assert.equal(C.formatCountdown(0), '—');
+  assert.equal(C.formatCountdown(-5), '—');
+  assert.equal(C.formatCountdown(NaN), '—');
+});

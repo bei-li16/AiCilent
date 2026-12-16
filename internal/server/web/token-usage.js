@@ -31,6 +31,17 @@
   const stepDate = (day, offset) => new Date(calendar(day).getTime() + offset * 86400000);
   const windowDays = (today, days) => Array.from({ length: days }, (_, i) => iso(stepDate(today, i + 1 - days)));
 
+  // Self-contained (regex-extracted by webtest): 24 hourly bucket keys ending
+  // at the current hour, crossing midnight into yesterday when needed.
+  function rollingHours(today, hour) {
+    return Array.from({ length: 24 }, (_, i) => {
+      let h = hour - 23 + i;
+      const base = h < 0 ? new Date(today + 'T00:00:00Z').getTime() - 86400000 : new Date(today + 'T00:00:00Z').getTime();
+      if (h < 0) h += 24;
+      return new Date(base).toISOString().slice(0, 10) + 'T' + String(h).padStart(2, '0');
+    });
+  }
+
   function combine(values) {
     const total = { input_tokens: 0, output_tokens: 0, cached_input_tokens: 0, cache_eligible_tokens: 0 };
     for (const value of Object.values(values || {})) {
@@ -49,17 +60,24 @@
     return 'hsl(' + (hash % 360) + ' 68% 68%)';
   }
 
-  // Pure path builder for the cache-hit overlay (unit-tested in webtest):
-  // null buckets are skipped so the dashed line stays continuous; a single
-  // known bucket yields only a moveto, which paints nothing, so the caller
-  // draws that lone point as a dot instead.
+  // Pure path builder for the cache-hit overlay (unit-tested in webtest).
+  // Uses the same cubic interpolation as the model usage curves; null buckets
+  // are skipped and the control-point span scales with the actual x distance,
+  // so the dashed line stays one smooth curve across gaps. A single known
+  // bucket yields only a moveto, which paints nothing, so the caller draws
+  // that lone point as a dot instead.
   function cacheHitPath(hits, x, y) {
     let d = '', known = 0, last = null;
     hits.forEach((hit, i) => {
       if (hit === null || hit === undefined || !Number.isFinite(hit)) return;
-      d += (d ? 'L' : 'M') + x(i) + ',' + y(hit);
+      const xx = x(i), yy = y(hit);
+      if (!d) d = 'M' + xx + ',' + yy;
+      else {
+        const dx = xx - last.cx;
+        d += 'C' + (xx - dx * 2 / 3) + ',' + last.cy + ' ' + (xx - dx / 3) + ',' + yy + ' ' + xx + ',' + yy;
+      }
       known += 1;
-      last = { cx: x(i), cy: y(hit) };
+      last = { cx: xx, cy: yy };
     });
     return { d, dot: known === 1 ? last : null };
   }
@@ -194,9 +212,12 @@
 
   function drawShare() {
     const target = $('usageShare');
-    const buckets = range === 1 ? [data.days[data.today]] : windowDays(data.today, range).map(day => data.days[day]);
+    const rolling = range === '24h';
+    const buckets = range === 1 ? [data.days[data.today]] :
+      rolling ? rollingHours(data.today, data.hour).map(hour => data.hours[hour]) :
+      windowDays(data.today, range).map(day => data.days[day]);
     const models = rankModels(buckets);
-    const rangeLabel = range === 1 ? '今天' : '近 ' + range + ' 天';
+    const rangeLabel = range === 1 ? '今天' : rolling ? '近 24 小时' : '近 ' + range + ' 天';
     set('usageShareRange', rangeLabel);
     const total = models.reduce((sum, [, value]) => sum + value, 0);
     const chart = svgNode('svg', { viewBox: '0 0 160 160', role: 'img', 'aria-label': rangeLabel + '模型用量占比' });
@@ -225,8 +246,10 @@
 
   function drawTrend() {
     const controls = $('usageTrendControls');
-    const dates = range === 1 ? Array.from({ length: 24 }, (_, i) => data.today + 'T' + String(i).padStart(2, '0')) : windowDays(data.today, range);
-    const source = range === 1 ? data.hours : data.days;
+    const rolling = range === '24h';
+    const dates = range === 1 ? Array.from({ length: 24 }, (_, i) => data.today + 'T' + String(i).padStart(2, '0')) :
+      rolling ? rollingHours(data.today, data.hour) : windowDays(data.today, range);
+    const source = range === 1 || rolling ? data.hours : data.days;
     const buckets = dates.map(date => source[date]);
     const models = rankModels(buckets);
     if (!models.length) {
@@ -248,14 +271,14 @@
     const hits = totals.map(total => total.cache_eligible_tokens ? 100 * total.cached_input_tokens / total.cache_eligible_tokens : null);
     const tooltipRows = observedBuckets.map((bucket, i) => {
       const rows = [
-        { text: range === 1 ? dates[i].replace('T', ' ') + ':00' : dates[i] },
+        { text: range === 1 ? dates[i].replace('T', ' ') + ':00' : rolling ? dates[i].slice(5).replace('T', ' ') + ':00' : dates[i] },
         { text: '总消耗 · ' + count.format(tokens(totals[i])) + ' Token', emphasis: true },
         ...rankModels([bucket]).map(([model, value]) => ({ text: model + ' · ' + count.format(value) + ' Token', swatch: modelColor(model) }))
       ];
       if (hits[i] !== null) rows.push({ text: '缓存命中率 · ' + C.formatRate(hits[i]) });
       return rows;
     });
-    const scaleLabels = dates.map(date => range === 1 ? date.slice(11) + ':00' : date.slice(5));
+    const scaleLabels = dates.map(date => range === 1 ? date.slice(11) + ':00' : rolling ? date.slice(5).replace('T', ' ') + ':00' : date.slice(5));
     controls.replaceChildren();
     controls.hidden = false;
     for (const s of series) {
@@ -369,7 +392,7 @@
     });
   }
 
-  bindSegments('usageRanges', 'range', value => { range = Number(value); if (data) { drawTrend(); drawShare(); } });
+  bindSegments('usageRanges', 'range', value => { range = value === '24h' ? '24h' : Number(value); if (data) { drawTrend(); drawShare(); } });
   new ResizeObserver(paintTrend).observe($('usageTrendPlot'));
 
   async function refresh(force = false) {

@@ -916,6 +916,23 @@ func (e *Engine) markProviderQuotaExhausted(providerName string) time.Duration {
 	return park
 }
 
+// QuotaSnapshot returns the park-until timestamps of providers whose token
+// plan entitlement is currently exhausted. The dashboard uses it to count
+// down to the next probe. Expired entries are left out; parking itself is
+// in-memory only, so a restart simply re-probes immediately.
+func (e *Engine) QuotaSnapshot() map[string]time.Time {
+	now := time.Now()
+	e.rlMu.Lock()
+	defer e.rlMu.Unlock()
+	out := make(map[string]time.Time, len(e.quotaUntil))
+	for name, until := range e.quotaUntil {
+		if now.Before(until) {
+			out[name] = until
+		}
+	}
+	return out
+}
+
 func (e *Engine) entitlementCooldownSec() int {
 	e.reloadMu.RLock()
 	sec := e.cfg.Global.EntitlementCooldown

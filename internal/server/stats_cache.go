@@ -33,6 +33,15 @@ func serveStats(collector *stats.Collector, engine *router.Engine) gin.HandlerFu
 			for _, group := range cb {
 				snap.ConfiguredPriorities = append(snap.ConfiguredPriorities, group.Priority)
 			}
+			// Parked accounts get their countdown annotated; the cache key
+			// already rotates every second, so the payload stays current.
+			quota := engine.QuotaSnapshot()
+			for i := range snap.Providers {
+				if until, parked := quota[snap.Providers[i].Name]; parked {
+					t := until
+					snap.Providers[i].QuotaUntil = &t
+				}
+			}
 			payload, _ = json.Marshal(snap)
 			lastRevision, lastSecond, lastDimensions = revision, second, string(dimensions)
 		}

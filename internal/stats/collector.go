@@ -33,6 +33,10 @@ type ProviderStats struct {
 	LatencyAvgMs    float64   `json:"latency_avg_ms"` // 平均延迟(ms)
 	LastLatencyMs   float64   `json:"last_latency_ms"`
 	LastActivity    time.Time `json:"last_activity"` // 最近一次尝试时间，用于面板内排序
+	// QuotaUntil is annotated by the engine at snapshot time when the
+	// account's token plan entitlement is exhausted and parked. It is
+	// runtime state, deliberately not persisted in .stats.json.
+	QuotaUntil *time.Time `json:"quota_until,omitempty"`
 }
 
 type ProviderIdentity struct {

@@ -156,6 +156,20 @@
     if (!number(p.total)) return 0;
     return timestamp(p.last_activity) > 0 ? count(p.consecutive_fail) : null;
   }
+  // Milliseconds until a parked (token plan exhausted) account is probed
+  // again. 0 means not parked or the park already expired.
+  function quotaRemainingMs(p, now) {
+    const until = timestamp(p.quota_until);
+    const at = now === undefined ? Date.now() : now;
+    return until > at ? until - at : 0;
+  }
+  function formatCountdown(ms) {
+    if (!Number.isFinite(ms) || ms <= 0) return '—';
+    const totalSec = Math.ceil(ms / 1000);
+    const hours = Math.floor(totalSec / 3600), minutes = Math.floor(totalSec % 3600 / 60), seconds = totalSec % 60;
+    const mm = String(minutes).padStart(2, '0'), ss = String(seconds).padStart(2, '0');
+    return hours > 0 ? hours + ':' + mm + ':' + ss : minutes + ':' + ss;
+  }
   function providerMatchesView(p, view) {
     if (view === 'streak') return providerStreak(p) > 0;
     if (view === 'unknown') return number(p.total) > 0 && !(timestamp(p.last_activity) > 0);
@@ -417,5 +431,5 @@
   }
   return { ATTEMPT_LIMIT, LOG_LIMIT, LOG_VIEW_LIMIT, PAGE_SIZE, RATE_WINDOW_DEFAULT, normalizeRateWindow, number, count, ratio, formatCount, formatRate,
     formatDuration, formatLogDuration, formatUptime, timestamp, priorityColor, activePriorities, chartSeries, modelLatencySeries, chartSelection, rateAxis, mean, quantile, latencySummary, attemptOutcome, providerOutcome, providerLabel,
-    providerStreak, providerMatchesView, filterProviders, sortProviders, providerSortDirection, groupRequests, filterRequests, parseLog, logProviderIndex, logPriorityIndex, filterLogs, LogBuffer, validateSnapshot };
+    providerStreak, quotaRemainingMs, formatCountdown, providerMatchesView, filterProviders, sortProviders, providerSortDirection, groupRequests, filterRequests, parseLog, logProviderIndex, logPriorityIndex, filterLogs, LogBuffer, validateSnapshot };
 });

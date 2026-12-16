@@ -1,7 +1,6 @@
 package stats
 
 import (
-	"strings"
 	"time"
 )
 
@@ -130,9 +129,13 @@ func (c *Collector) TokenUsageSnapshot(now time.Time) UsageSnapshot {
 			s.Days[day] = cloneUsageModels(models)
 		}
 	}
-	hourPrefix := today + "T"
+	// Hourly buckets cover yesterday and today so the dashboard can render a
+	// rolling 24-hour window spanning midnight. Keys are fixed-width ISO
+	// strings, so lexical comparison matches chronological order.
+	firstHour := now.AddDate(0, 0, -1).Format(usageDateLayout) + "T00"
+	lastHour := today + "T23"
 	for hour, models := range h.Hours {
-		if strings.HasPrefix(hour, hourPrefix) {
+		if hour >= firstHour && hour <= lastHour {
 			s.Hours[hour] = cloneUsageModels(models)
 		}
 	}
@@ -166,7 +169,12 @@ func (h *usageHistory) snapshotForSave() *usageHistory {
 func (c *Collector) pruneUsageHoursLocked(today string) {
 	hours := c.usage.Hours
 	before := len(hours)
+	// Keep yesterday's hourly buckets alongside today's: the rolling 24-hour
+	// usage view needs the hours before midnight. Older buckets are dropped.
 	firstHour := today + "T00"
+	if day, err := time.Parse(usageDateLayout, today); err == nil {
+		firstHour = day.AddDate(0, 0, -1).Format(usageDateLayout) + "T00"
+	}
 	for hour := range hours {
 		if hour < firstHour {
 			delete(hours, hour)

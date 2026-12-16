@@ -147,6 +147,21 @@
     $('dataNotice').hidden = !state.statsError && !fixture && !(age > 15);
     if (!$('dataNotice').hidden) text('dataNotice', (fixture ? '隔离验收数据 · 非生产统计。' : '') + (state.statsError ?
       '统计暂不可用：' + state.statsError + (state.lastGood ? '。当前显示最后一次有效数据。' : '。尚未收到有效数据。') : age > 15 ? '统计数据已过期，正在尝试重新获取。' : ''));
+    tickQuotaCountdowns();
+  }
+  // Drives the entitlement-park countdown cells between stats polls: the
+  // column walks down every second and settles on — once the probe window
+  // expires, without waiting for the next snapshot.
+  function tickQuotaCountdowns() {
+    for (const el of document.querySelectorAll('#providerBody [data-quota-until]')) {
+      const remain = Date.parse(el.dataset.quotaUntil) - Date.now();
+      if (remain > 0) { setText(el, C.formatCountdown(remain)); continue; }
+      setText(el, '—');
+      delete el.dataset.quotaUntil;
+      el.removeAttribute('datetime');
+      el.parentElement.classList.remove('quota-parked');
+      delete el.parentElement.dataset.tooltip;
+    }
   }
   async function fetchStats() {
     if (state.fetching || state.stopped) return;
@@ -375,14 +390,16 @@
     text('providerCount', '匹配 ' + all.length + ' / ' + state.data.providers.length + ' 个供应商 · 结果筛选按最近状态');
     $('providerEmpty').hidden = all.length > 0; $('providerTable').hidden = all.length === 0;
     reconcile($('providerBody'), page, p => p.name, () => {
-      const row = tableRow(12);
+      const row = tableRow(13);
       row.cells[0].append(node('span', 'priority-tag'));
       row.cells[1].append(node('button', 'table-link provider-name'), node('span', 'provider-model'));
       row.cells[1].firstChild.type = 'button'; row.cells[1].firstChild.dataset.action = 'provider';
       row.cells[2].append(node('time', 'provider-attempt-time'), node('span', 'muted', '—'));
       for (let i = 3; i <= 9; i++) row.cells[i].className = 'number';
       row.cells[10].append(badge({ tone: 'neutral', label: '' }));
-      const button = node('button', 'row-detail', '↗'); button.type = 'button'; button.dataset.action = 'provider'; row.cells[11].append(button);
+      row.cells[11].className = 'number';
+      row.cells[11].append(node('time', 'quota-countdown', '—'));
+      const button = node('button', 'row-detail', '↗'); button.type = 'button'; button.dataset.action = 'provider'; row.cells[12].append(button);
       return row;
     }, (row, p) => {
       const priority = row.cells[0].firstChild; setText(priority, 'P' + p.priority); priority.style.setProperty('--priority-color', C.priorityColor(p.priority));
@@ -398,7 +415,20 @@
       setText(row.cells[8], C.formatRate(C.ratio(p.success, p.fail)));
       setText(row.cells[9], p.latency_count > 0 ? C.formatDuration(p.latency_avg_ms) : '—');
       replaceBadge(row.cells[10].firstChild, C.providerOutcome(p));
-      const button = row.cells[11].firstChild; button.dataset.name = p.name; button.setAttribute('aria-label', '查看供应商 ' + p.name + ' 详情');
+      const countdown = row.cells[11].firstChild, quotaMs = C.quotaRemainingMs(p);
+      if (quotaMs > 0) {
+        countdown.dataset.quotaUntil = p.quota_until;
+        countdown.dateTime = p.quota_until;
+        setText(countdown, C.formatCountdown(quotaMs));
+        row.cells[11].dataset.tooltip = '套餐额度耗尽，停用探测至 ' + timeLabel(C.timestamp(p.quota_until), true) + '，到期自动恢复';
+      } else {
+        delete countdown.dataset.quotaUntil;
+        countdown.removeAttribute('datetime');
+        setText(countdown, '—');
+        delete row.cells[11].dataset.tooltip;
+      }
+      row.cells[11].classList.toggle('quota-parked', quotaMs > 0);
+      const button = row.cells[12].firstChild; button.dataset.name = p.name; button.setAttribute('aria-label', '查看供应商 ' + p.name + ' 详情');
     });
     pagination('provider', state.providerPage, all.length, '条');
   }
@@ -612,8 +642,10 @@
     const actions = node('div', 'drawer-actions');
     actions.append(actionButton('复制完整名称', () => copyText(p.name)), actionButton('筛选关联请求', () => { $('detailDrawer').close(); filterTo('requests', { query: p.name }); }),
       actionButton('查看关联日志', () => { $('detailDrawer').close(); filterTo('logs', { query: p.name }); }));
+    const quotaMs = C.quotaRemainingMs(p);
     const items = [['模型', p.model_id || '—'], ['优先级', 'P' + p.priority], ['已记录尝试', C.formatCount(p.total)], ['成功 / 失败', C.formatCount(p.success) + ' / ' + C.formatCount(p.fail)],
-      ['取消尝试', C.formatCount(p.client_abort)], ['最近连续失败', C.providerStreak(p) === null ? '未知（旧存档无最近状态）' : C.formatCount(C.providerStreak(p))], ['有效成功率', C.formatRate(C.ratio(p.success, p.fail))], ['平均尝试耗时', p.latency_count > 0 ? C.formatDuration(p.latency_avg_ms) : '—'], ['最近尝试时间', timeLabel(p.last_activity, true)]];
+      ['取消尝试', C.formatCount(p.client_abort)], ['最近连续失败', C.providerStreak(p) === null ? '未知（旧存档无最近状态）' : C.formatCount(C.providerStreak(p))], ['有效成功率', C.formatRate(C.ratio(p.success, p.fail))], ['平均尝试耗时', p.latency_count > 0 ? C.formatDuration(p.latency_avg_ms) : '—'], ['最近尝试时间', timeLabel(p.last_activity, true)],
+      ['额度恢复', quotaMs > 0 ? C.formatCountdown(quotaMs) + ' 后（' + timeLabel(C.timestamp(p.quota_until), true) + ' 恢复探测）' : '未停用']];
     const note = node('p', 'detail-description', $('providerLatencyHeading').dataset.tooltip);
     const error = node('pre', 'detail-raw', p.last_err || '当前快照没有最近错误。');
     showDetail('供应商详情 · 累计统计', C.providerLabel(p), [status, actions, title, detailGrid(items), note, node('h3', '', '最近错误原文'), error]);

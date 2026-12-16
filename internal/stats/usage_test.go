@@ -24,7 +24,8 @@ func TestTokenUsageRetainsDailyTotalsAndDropsExpiredHoursOnSave(t *testing.T) {
 		t.Fatalf("expected today's hour to survive restart: %+v", got.Hours)
 	}
 
-	// Saving after midnight with no new requests still removes expired hours.
+	// Saving after midnight keeps yesterday's hourly buckets: the rolling
+	// 24-hour usage view still needs the hours before midnight.
 	if err := c.save(tomorrow); err != nil {
 		t.Fatal(err)
 	}
@@ -36,8 +37,26 @@ func TestTokenUsageRetainsDailyTotalsAndDropsExpiredHoursOnSave(t *testing.T) {
 	if err := json.Unmarshal(raw, &saved); err != nil {
 		t.Fatal(err)
 	}
-	if saved.Usage == nil || len(saved.Usage.Hours) != 0 || saved.Usage.Days[olderDay.Format(usageDateLayout)]["model"].Input != 3 {
-		t.Fatalf("expected daily history without expired hourly buckets: %+v", saved.Usage)
+	if saved.Usage == nil || len(saved.Usage.Hours) != 1 || saved.Usage.Days[olderDay.Format(usageDateLayout)]["model"].Input != 3 {
+		t.Fatalf("expected yesterday's hourly bucket to survive one midnight: %+v", saved.Usage)
+	}
+
+	// Saving two days later removes the expired hours.
+	if err := c.save(tomorrow.AddDate(0, 0, 1)); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Unmarshal into a fresh struct: reusing the previous one would keep map
+	// entries that the new JSON no longer contains.
+	var savedLater persistedState
+	if err := json.Unmarshal(raw, &savedLater); err != nil {
+		t.Fatal(err)
+	}
+	if savedLater.Usage == nil || len(savedLater.Usage.Hours) != 0 || savedLater.Usage.Days[olderDay.Format(usageDateLayout)]["model"].Input != 3 {
+		t.Fatalf("expected daily history without expired hourly buckets: %+v", savedLater.Usage)
 	}
 	got := New(path).TokenUsageSnapshot(tomorrow)
 	if got.Total.Input != 21 || got.Days[today.Format(usageDateLayout)]["model"].Input != 18 || len(got.Days) != 1 {
