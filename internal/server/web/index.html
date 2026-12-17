@@ -137,8 +137,13 @@
             </section>
             <section class="usage-card usage-trend" aria-labelledby="usageTrendTitle">
               <div class="usage-heading"><h3 id="usageTrendTitle">用量趋势（按模型）</h3>
-                <div id="usageRanges" class="usage-segments" role="group" aria-label="用量范围">
-                  <button type="button" data-range="24h" aria-pressed="false">24 小时</button><button type="button" data-range="1" aria-pressed="true">今天</button><button type="button" data-range="7" aria-pressed="false">7 天</button><button type="button" data-range="30" aria-pressed="false">30 天</button><button type="button" data-range="90" aria-pressed="false">90 天</button>
+                <div class="usage-heading-controls">
+                  <div id="usageTrendMode" class="usage-segments" role="group" aria-label="曲线内容">
+                    <button type="button" data-mode="total" aria-pressed="false">仅总消耗</button><button type="button" data-mode="models" aria-pressed="false">仅各模型</button><button type="button" data-mode="both" aria-pressed="true">总消耗 + 各模型</button>
+                  </div>
+                  <div id="usageRanges" class="usage-segments" role="group" aria-label="用量范围">
+                    <button type="button" data-range="24h" aria-pressed="false">24 小时</button><button type="button" data-range="1" aria-pressed="true">今天</button><button type="button" data-range="7" aria-pressed="false">7 天</button><button type="button" data-range="30" aria-pressed="false">30 天</button><button type="button" data-range="90" aria-pressed="false">90 天</button>
+                  </div>
                 </div>
               </div>
               <div id="usageTrend">

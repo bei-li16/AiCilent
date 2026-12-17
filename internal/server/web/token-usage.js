@@ -11,6 +11,7 @@
   const activityWeeks = 52;
   let data, signature, controller, lastPoll = 0, range = 1;
   let trendChart;
+  let trendMode = 'both'; // total | models | both
   const hiddenModels = new Set();
   const usageTooltips = new WeakMap();
   const svgNode = (tag, attrs, text) => {
@@ -272,8 +273,12 @@
     }
     const selected = series.filter(s => !hiddenModels.has(s.name));
     const observedBuckets = range === 1 ? buckets.slice(0, data.hour + 1) : buckets;
-    const visible = selected.map(s => ({ ...s, values: s.values.slice(0, observedBuckets.length) }));
     const totals = observedBuckets.map(combine);
+    // The total curve is deliberately more prominent than the model curves
+    // (brighter and thicker); the y scale adapts to whatever is visible.
+    const totalSeries = { name: '总消耗', color: '#eef3fa', width: 3.2, values: totals.map(tokens) };
+    const modelSeries = selected.map(s => ({ ...s, values: s.values.slice(0, observedBuckets.length) }));
+    const visible = trendMode === 'total' ? [totalSeries] : trendMode === 'models' ? modelSeries : [totalSeries, ...modelSeries];
     const hits = totals.map(total => total.cache_eligible_tokens ? 100 * total.cached_input_tokens / total.cache_eligible_tokens : null);
     const tooltipRows = observedBuckets.map((bucket, i) => {
       const rows = [
@@ -287,17 +292,20 @@
     const scaleLabels = dates.map(date => range === 1 ? date.slice(11) + ':00' : rolling ? date.slice(5).replace('T', ' ') + ':00' : date.slice(5));
     controls.replaceChildren();
     controls.hidden = false;
-    for (const s of series) {
-      const toggle = node('button', 'usage-model-toggle');
-      toggle.type = 'button';
-      toggle.setAttribute('aria-pressed', String(!hiddenModels.has(s.name)));
-      toggle.append(swatch(s.color), node('span', '', s.name));
-      toggle.addEventListener('click', () => {
-        if (!hiddenModels.delete(s.name)) hiddenModels.add(s.name);
-        drawTrend();
-        [...controls.querySelectorAll('.usage-model-toggle')].find(btn => btn.textContent === s.name)?.focus();
-      });
-      controls.append(toggle);
+    if (trendMode !== 'models') controls.append(node('span', 'usage-total-legend', '总消耗'));
+    if (trendMode !== 'total') {
+      for (const s of series) {
+        const toggle = node('button', 'usage-model-toggle');
+        toggle.type = 'button';
+        toggle.setAttribute('aria-pressed', String(!hiddenModels.has(s.name)));
+        toggle.append(swatch(s.color), node('span', '', s.name));
+        toggle.addEventListener('click', () => {
+          if (!hiddenModels.delete(s.name)) hiddenModels.add(s.name);
+          drawTrend();
+          [...controls.querySelectorAll('.usage-model-toggle')].find(btn => btn.textContent === s.name)?.focus();
+        });
+        controls.append(toggle);
+      }
     }
     if (hits.some(value => value !== null)) controls.append(node('span', 'usage-cache-legend', '缓存命中率'));
     trendChart = visible.length ? { labels: scaleLabels, series: visible, hits, tooltipRows } : null;
@@ -344,7 +352,7 @@
         if (!smooth) return `L${xx},${yy}`;
         return `C${xx - delta * 2 / 3},${y(s.values[i - 1])} ${xx - delta / 3},${yy} ${xx},${yy}`;
       }).join(' ');
-      plot.append(svgNode('path', { d: path, fill: 'none', stroke: s.color, 'stroke-width': 2.2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+      plot.append(svgNode('path', { d: path, fill: 'none', stroke: s.color, 'stroke-width': s.width || 2.2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
       if (s.values.length === 1) plot.append(svgNode('circle', { cx: x(0), cy: y(s.values[0]), r: 3, fill: s.color }));
     }
     if (hasHits) {
@@ -398,6 +406,7 @@
     });
   }
 
+  bindSegments('usageTrendMode', 'mode', value => { trendMode = value; if (data) drawTrend(); });
   bindSegments('usageRanges', 'range', value => { range = value === '24h' ? '24h' : Number(value); if (data) { drawTrend(); drawShare(); } });
   new ResizeObserver(paintTrend).observe($('usageTrendPlot'));
 
