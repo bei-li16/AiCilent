@@ -276,7 +276,7 @@
     const totals = observedBuckets.map(combine);
     // The total curve is deliberately more prominent than the model curves
     // (brighter and thicker); the y scale adapts to whatever is visible.
-    const totalSeries = { name: '总消耗', color: '#eef3fa', width: 3.2, values: totals.map(tokens) };
+    const totalSeries = { name: '总消耗', color: '#ff0000', width: 3.2, values: totals.map(tokens) };
     const modelSeries = selected.map(s => ({ ...s, values: s.values.slice(0, observedBuckets.length) }));
     const visible = trendMode === 'total' ? [totalSeries] : trendMode === 'models' ? modelSeries : [totalSeries, ...modelSeries];
     const hits = totals.map(total => total.cache_eligible_tokens ? 100 * total.cached_input_tokens / total.cache_eligible_tokens : null);

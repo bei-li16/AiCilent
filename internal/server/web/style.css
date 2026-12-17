@@ -196,7 +196,7 @@ th{background:#1a2b41;color:#b2c9e7;font-size:11px;border-bottom-color:#405777}t
 .usage-model-toggle { display: inline-flex; align-items: center; gap: 5px; color: var(--text); border-color: var(--line); border-radius: 8px; }
 .usage-model-toggle[aria-pressed="false"] { opacity: .55; }
 .usage-total-legend { font-size: var(--usage-secondary-size); color: var(--text); }
-.usage-total-legend::before { content: ""; display: inline-block; width: 13px; margin: 0 5px; vertical-align: middle; border-top: 3px solid #eef3fa; border-radius: 2px; }
+.usage-total-legend::before { content: ""; display: inline-block; width: 13px; margin: 0 5px; vertical-align: middle; border-top: 3px solid #ff0000; border-radius: 2px; }
 .usage-cache-legend { font-size: var(--usage-secondary-size); color: var(--muted); }
 .usage-cache-legend::before { content: ""; display: inline-block; width: 13px; margin: 0 5px; vertical-align: middle; border-top: 2px dashed #9aabc0; }
 .usage-gridline { stroke: var(--line); stroke-width: 1; }
