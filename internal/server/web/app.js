@@ -5,7 +5,7 @@
   const embeddedBuild = document.querySelector('meta[name="dashboard-assets"]')?.content;
   const state = {
     data: null, lastGood: 0, statsError: '', fetching: false, pane: 'usage', filters: { query: '', priority: '', model: '', result: '', level: '' },
-    providerView: 'all', groupBy: 'model',
+    providerView: 'all', providerFormat: 'all', groupBy: 'model',
     providerPage: 1, requestPage: 1, sort: 'model', sortDirection: 'asc', requests: [], requestSignature: '', logs: new C.LogBuffer(), follow: true,
     unread: 0, stopped: false, eventSource: null, selectedProvider: null, selectedRequest: null,
     chartSelections: {}, chartCache: {}, trendWindow: 0, rateWindow: C.RATE_WINDOW_DEFAULT, confirm: null
@@ -267,8 +267,9 @@
     }
     el.value = selected;
   }
-  function renderProviderNavigation() {
-    const providers = state.data.providers;
+  const providerFormatLabels = new Map([['all', '全部格式'], ['openai', 'OpenAI'], ['anthropic', 'Anthropic']]);
+  const scopedProviders = () => C.providersByFormat(state.data.providers, state.providerFormat);
+  function renderProviderNavigation(providers) {
     const views = [['all', '全部'], ['streak', '连续失败'], ['limited', '最近限流'], ['success', '最近成功'], ['unknown', '无最近状态']];
     const items = views.map(([key, label]) => ({ key, label, count: providers.filter(p => C.providerMatchesView(p, key)).length }));
     const create = () => { const button = node('button', 'filter-chip'); button.type = 'button'; button.append(node('span'), node('span', 'chip-count')); return button; };
@@ -290,12 +291,12 @@
   function syncFilters() {
     const d = state.data;
     const active = new Set(C.activePriorities(d));
-    const entries = state.pane === 'providers' ? d.providers : [...d.providers, ...d.recent_attempts];
+    const entries = state.pane === 'providers' ? scopedProviders() : [...d.providers, ...d.recent_attempts];
     const priorities = new Set(entries.map(p => Number(p.priority)));
     const models = new Set(entries.map(p => p.model_id).filter(Boolean));
     if (state.pane === 'providers') {
-      if (!priorities.has(Number(state.filters.priority))) state.filters.priority = '';
-      if (!models.has(state.filters.model)) state.filters.model = '';
+      if (!d.providers.some(p => Number(p.priority) === Number(state.filters.priority))) state.filters.priority = '';
+      if (!d.providers.some(p => p.model_id === state.filters.model)) state.filters.model = '';
     } else {
       for (const p of active) priorities.add(p);
     }
@@ -383,16 +384,19 @@
   }
   function renderProviders() {
     if (!state.data) return;
-    renderProviderNavigation();
-    const all = C.sortProviders(C.filterProviders(state.data.providers, state.filters, state.providerView), state.sort, state.sortDirection);
+    const providers = scopedProviders();
+    renderProviderNavigation(providers);
+    const all = C.sortProviders(C.filterProviders(providers, state.filters, state.providerView), state.sort, state.sortDirection);
     state.providerPage = Math.min(state.providerPage, Math.max(1, Math.ceil(all.length / C.PAGE_SIZE)));
     const page = all.slice((state.providerPage - 1) * C.PAGE_SIZE, state.providerPage * C.PAGE_SIZE);
-    text('providerCount', '匹配 ' + all.length + ' / ' + state.data.providers.length + ' 个供应商 · 结果筛选按最近状态');
+    text('providerCount', '匹配 ' + all.length + ' / ' + providers.length + ' 个供应商 · ' + providerFormatLabels.get(state.providerFormat) + ' · 结果筛选按最近状态');
     $('providerEmpty').hidden = all.length > 0; $('providerTable').hidden = all.length === 0;
     reconcile($('providerBody'), page, p => p.name, () => {
       const row = tableRow(13);
       row.cells[0].append(node('span', 'priority-tag'));
-      row.cells[1].append(node('button', 'table-link provider-name'), node('span', 'provider-model'));
+      const meta = node('div', 'provider-meta');
+      meta.append(node('span', 'provider-model'), node('span', 'provider-format-tag'));
+      row.cells[1].append(node('button', 'table-link provider-name'), meta);
       row.cells[1].firstChild.type = 'button'; row.cells[1].firstChild.dataset.action = 'provider';
       row.cells[2].append(node('time', 'provider-attempt-time'), node('span', 'muted', '—'));
       for (let i = 3; i <= 9; i++) row.cells[i].className = 'number';
@@ -404,7 +408,9 @@
     }, (row, p) => {
       const priority = row.cells[0].firstChild; setText(priority, 'P' + p.priority); priority.style.setProperty('--priority-color', C.priorityColor(p.priority));
       const name = row.cells[1].firstChild; setText(name, C.providerLabel(p)); name.dataset.tooltip = p.name; name.dataset.name = p.name;
-      setText(row.cells[1].lastChild, p.model_id); row.cells[1].lastChild.dataset.tooltip = p.model_id;
+      const [model, format] = row.cells[1].lastChild.children;
+      setText(model, p.model_id); model.dataset.tooltip = p.model_id;
+      setText(format, providerFormatLabels.get(p.format) || ''); format.hidden = !format.textContent;
       const lastAttempt = C.timestamp(p.last_activity), time = row.cells[2].firstChild;
       time.hidden = !lastAttempt; row.cells[2].lastChild.hidden = Boolean(lastAttempt);
       if (lastAttempt) { time.dateTime = p.last_activity; setText(time, timeLabel(lastAttempt, true)); }
@@ -643,7 +649,7 @@
     actions.append(actionButton('复制完整名称', () => copyText(p.name)), actionButton('筛选关联请求', () => { $('detailDrawer').close(); filterTo('requests', { query: p.name }); }),
       actionButton('查看关联日志', () => { $('detailDrawer').close(); filterTo('logs', { query: p.name }); }));
     const quotaMs = C.quotaRemainingMs(p);
-    const items = [['模型', p.model_id || '—'], ['优先级', 'P' + p.priority], ['已记录尝试', C.formatCount(p.total)], ['成功 / 失败', C.formatCount(p.success) + ' / ' + C.formatCount(p.fail)],
+    const items = [['模型', p.model_id || '—'], ['协议格式', providerFormatLabels.get(p.format) || '—'], ['优先级', 'P' + p.priority], ['已记录尝试', C.formatCount(p.total)], ['成功 / 失败', C.formatCount(p.success) + ' / ' + C.formatCount(p.fail)],
       ['取消尝试', C.formatCount(p.client_abort)], ['最近连续失败', C.providerStreak(p) === null ? '未知（旧存档无最近状态）' : C.formatCount(C.providerStreak(p))], ['有效成功率', C.formatRate(C.ratio(p.success, p.fail))], ['平均尝试耗时', p.latency_count > 0 ? C.formatDuration(p.latency_avg_ms) : '—'], ['最近尝试时间', timeLabel(p.last_activity, true)],
       ['额度恢复', quotaMs > 0 ? C.formatCountdown(quotaMs) + ' 后（' + timeLabel(C.timestamp(p.quota_until), true) + ' 恢复探测）' : '未停用']];
     const note = node('p', 'detail-description', $('providerLatencyHeading').dataset.tooltip);
@@ -917,8 +923,18 @@
     if (state.providerView === 'streak') { setProviderSort('streak'); return; }
     renderProviders(); $('providerScroll').scrollTop = 0;
   });
+  $('providerFormats').addEventListener('change', event => {
+    const format = event.target.value;
+    if (!event.target.checked || !providerFormatLabels.has(format)) return;
+    state.providerFormat = format; state.providerPage = 1;
+    if (state.data) syncFilters();
+    renderProviders(); $('providerScroll').scrollTop = 0;
+  });
   $('resetFilters').addEventListener('click', () => {
     state.filters = { query: '', priority: '', model: '', result: '', level: '' }; state.providerView = 'all'; $('searchInput').value = ''; $('logLevelFilter').value = ''; state.providerPage = state.requestPage = 1;
+    if (state.pane === 'providers') {
+      state.providerFormat = 'all'; $('providerFormats').querySelector('[value="all"]').checked = true;
+    }
     if (state.data) syncFilters(); renderActive();
   });
   $('providerSort').addEventListener('change', event => setProviderSort(event.target.value));

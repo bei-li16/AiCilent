@@ -176,6 +176,9 @@
     if (view === 'limited' || view === 'success') return providerOutcome(p).key === view;
     return true;
   }
+  function providersByFormat(providers, format) {
+    return format === 'all' ? providers : providers.filter(p => p.format === format);
+  }
   function filterProviders(providers, filter, view = 'all') {
     const query = String(filter.query || '').trim().toLowerCase();
     return providers.filter(p => (!query || [p.name, p.model_id].join(' ').toLowerCase().includes(query)) &&
@@ -431,5 +434,5 @@
   }
   return { ATTEMPT_LIMIT, LOG_LIMIT, LOG_VIEW_LIMIT, PAGE_SIZE, RATE_WINDOW_DEFAULT, normalizeRateWindow, number, count, ratio, formatCount, formatRate,
     formatDuration, formatLogDuration, formatUptime, timestamp, priorityColor, activePriorities, chartSeries, modelLatencySeries, chartSelection, rateAxis, mean, quantile, latencySummary, attemptOutcome, providerOutcome, providerLabel,
-    providerStreak, quotaRemainingMs, formatCountdown, providerMatchesView, filterProviders, sortProviders, providerSortDirection, groupRequests, filterRequests, parseLog, logProviderIndex, logPriorityIndex, filterLogs, LogBuffer, validateSnapshot };
+    providerStreak, quotaRemainingMs, formatCountdown, providerMatchesView, providersByFormat, filterProviders, sortProviders, providerSortDirection, groupRequests, filterRequests, parseLog, logProviderIndex, logPriorityIndex, filterLogs, LogBuffer, validateSnapshot };
 });

@@ -80,6 +80,18 @@ h1{font-size:23px;letter-spacing:-.4px}.brand-meta{font-size:11px}
 
 input,select{background:#101c2c;border-color:#415b7a;color:#e0eaf8}select{color-scheme:dark}select option{background:#192b42;color:#edf4fe}
 .provider-navigation{padding:9px 16px;gap:7px;background:#0e192944}.provider-rule-row{gap:8px;align-items:center}.navigation-label,.group-mode{width:105px}.navigation-label{padding:0;font-size:11px}.group-mode select{font-size:11px;min-height:28px;padding:3px 6px}
+.provider-group-row{flex-wrap:wrap}
+.provider-formats{display:inline-flex;flex:none;max-width:100%;border:1px solid #415b7a;border-radius:7px;background:#101c2c;overflow:hidden}
+.provider-formats label{position:relative;cursor:pointer}
+.provider-formats label+label{border-inline-start:1px solid #415b7a}
+.provider-formats input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.provider-formats label span{display:flex;align-items:center;justify-content:center;min-height:30px;padding:3px 9px;font-size:12px;color:#b7c9df;white-space:nowrap}
+.provider-formats label:hover span{color:#edf4fe;background:#20344d}
+.provider-formats input:checked+span{color:#f0f6ff;background:#294766}
+.provider-formats input:focus-visible+span{outline:2px solid #9cc4ff;outline-offset:-2px}
+.provider-meta{display:flex;align-items:center;gap:6px;max-width:270px}
+.provider-meta .provider-model{margin:0;min-width:0}
+.provider-format-tag{flex:none;padding:0 4px;border:1px solid #384d68;border-radius:4px;color:#b7c9df;font-size:10px;line-height:1.4}
 .filter-chips{gap:5px}.filter-chip{min-height:28px;padding:3px 8px;font-size:11px;border-color:#354b67;background:#18273b}.chip-count{font-size:10px;min-width:14px;color:#b4c5df}
 .filter-chip[aria-pressed=true]{background:#294766;border-color:#87b9ed;color:#f5f9ff}.filter-chip[aria-pressed=true] .chip-count{color:#fff}
 .table-toolbar{padding:7px 16px;min-height:40px;font-size:11px}.table-toolbar select{min-height:28px;font-size:11px;width:168px;padding:3px 8px;background:#192b42}

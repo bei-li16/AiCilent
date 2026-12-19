@@ -199,25 +199,27 @@ func TestProviderProjectionUsesCurrentModelAndPriority(t *testing.T) {
 	c.Save()
 
 	c = New(path)
-	configured := []ProviderIdentity{{Name: "account", ModelID: "new-model", Priority: 2}}
+	id := ProviderIdentity{Name: "account", ModelID: "new-model", Priority: 2}
+	configured := []ConfiguredProvider{{ProviderIdentity: id, Format: "openai"}}
 	snapshot := func() Snapshot {
 		s := c.Snapshot()
 		s.UseConfiguredProviders(configured)
 		return s
 	}
 	before := snapshot()
-	if len(before.Providers) != 1 || before.Providers[0].identity() != configured[0] ||
-		before.Providers[0].Total != 0 || before.TotalReq != 2 {
+	if len(before.Providers) != 1 || before.Providers[0].identity() != id ||
+		before.Providers[0].Format != "openai" || before.Providers[0].Total != 0 || before.TotalReq != 2 {
 		t.Fatalf("configured account should start empty, preserving global totals: %+v", before)
 	}
 	c.Record("new", "account", "new-model", 2, true, 200, "", 2*time.Second)
 	c.Record("late", "account", "old-model", 6, false, 429, "limited", time.Second)
-	if row := snapshot().Providers[0]; row.Total != 1 || row.Success != 1 || row.LatencyAvgMs != 2000 {
+	configured[0].Format = "anthropic"
+	if row := snapshot().Providers[0]; row.Format != "anthropic" || row.Total != 1 || row.Success != 1 || row.LatencyAvgMs != 2000 {
 		t.Fatalf("historical model leaked into the active account: %+v", row)
 	}
 	c.Reset()
 	after := snapshot()
-	if len(after.Providers) != 1 || after.Providers[0].identity() != configured[0] || after.Providers[0].Total != 0 {
+	if len(after.Providers) != 1 || after.Providers[0].identity() != id || after.Providers[0].Format != "anthropic" || after.Providers[0].Total != 0 {
 		t.Fatalf("reset should retain only the configured account in the dashboard: %+v", after.Providers)
 	}
 }

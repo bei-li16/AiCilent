@@ -123,9 +123,7 @@ func NewEngine(cfg *config.Config, configPath string, logWriter, fileWriter io.W
 		stats:            stats,
 	}
 	e.loadCBState()
-	if e.stats != nil {
-		e.stats.ReconcileProviders(e.ConfiguredProviders())
-	}
+	e.reconcileProviderStats(cfg)
 	e.logCBConfig()
 	return e
 }
@@ -241,9 +239,7 @@ func (e *Engine) applyConfig(cfg *config.Config) {
 
 	e.accounts.reconcile(cfg)
 	e.pruneStreamTransports(cfg)
-	if e.stats != nil {
-		e.stats.ReconcileProviders(e.ConfiguredProviders())
-	}
+	e.reconcileProviderStats(cfg)
 
 	e.logCBConfig()
 }
@@ -1936,13 +1932,28 @@ func errorDetail(err error) (int, string) {
 	return 0, err.Error()
 }
 
-// ConfiguredProviders returns the account identities used by the running config.
-func (e *Engine) ConfiguredProviders() []stats.ProviderIdentity {
+func statsIdentity(p config.Provider) stats.ProviderIdentity {
+	return stats.ProviderIdentity{Name: p.Name, ModelID: p.ModelID, Priority: p.Priority}
+}
+
+func (e *Engine) reconcileProviderStats(cfg *config.Config) {
+	if e.stats == nil {
+		return
+	}
+	ids := make([]stats.ProviderIdentity, 0, len(cfg.Providers))
+	for _, p := range cfg.Providers {
+		ids = append(ids, statsIdentity(p))
+	}
+	e.stats.ReconcileProviders(ids)
+}
+
+// ConfiguredProviders returns dashboard metadata from the running config.
+func (e *Engine) ConfiguredProviders() []stats.ConfiguredProvider {
 	e.reloadMu.RLock()
 	defer e.reloadMu.RUnlock()
-	providers := make([]stats.ProviderIdentity, 0, len(e.cfg.Providers))
+	providers := make([]stats.ConfiguredProvider, 0, len(e.cfg.Providers))
 	for _, p := range e.cfg.Providers {
-		providers = append(providers, stats.ProviderIdentity{Name: p.Name, ModelID: p.ModelID, Priority: p.Priority})
+		providers = append(providers, stats.ConfiguredProvider{ProviderIdentity: statsIdentity(p), Format: p.Format})
 	}
 	return providers
 }

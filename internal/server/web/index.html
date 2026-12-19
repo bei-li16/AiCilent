@@ -157,7 +157,15 @@
         <div id="paneProviders" role="tabpanel" aria-labelledby="tabProviders" hidden>
           <div class="provider-navigation">
             <div class="provider-rule-row"><span class="navigation-label">快捷视图</span><div id="providerViews" class="filter-chips" aria-label="供应商快捷视图"></div></div>
-            <div class="provider-rule-row"><label class="group-mode"><span class="sr-only">供应商分组方式</span><select id="providerGroupBy" aria-label="供应商分组方式"><option value="model">按模型切换</option><option value="priority">按优先级切换</option></select></label><div id="providerGroups" class="filter-chips" aria-label="供应商分组"></div></div>
+            <div class="provider-rule-row provider-group-row">
+              <label class="group-mode"><span class="sr-only">供应商分组方式</span><select id="providerGroupBy" aria-label="供应商分组方式"><option value="model">按模型切换</option><option value="priority">按优先级切换</option></select></label>
+              <div id="providerGroups" class="filter-chips" aria-label="供应商分组"></div>
+              <div id="providerFormats" class="provider-formats" role="group" aria-label="供应商协议格式" data-tooltip="按供应商配置的协议格式筛选">
+                <label><input type="radio" name="provider-format" value="all" checked><span>全部</span></label>
+                <label><input type="radio" name="provider-format" value="openai"><span>OpenAI</span></label>
+                <label><input type="radio" name="provider-format" value="anthropic"><span>Anthropic</span></label>
+              </div>
+            </div>
           </div>
           <div class="table-toolbar"><p id="providerCount">等待供应商数据</p><label>排序 <select id="providerSort" aria-label="供应商排序字段">
             <option value="model">模型 ID</option><option value="name">供应商名称</option><option value="priority">优先级</option><option value="recent">最近尝试时间</option>

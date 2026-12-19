@@ -20,6 +20,7 @@ type ProviderStats struct {
 	Name            string    `json:"name"`
 	ModelID         string    `json:"model_id"`
 	Priority        int       `json:"priority"`
+	Format          string    `json:"format,omitempty"` // Annotated from the running config for the dashboard.
 	Total           int64     `json:"total"`
 	Success         int64     `json:"success"`
 	Fail            int64     `json:"fail"`
@@ -43,6 +44,11 @@ type ProviderIdentity struct {
 	Name     string
 	ModelID  string
 	Priority int
+}
+
+type ConfiguredProvider struct {
+	ProviderIdentity
+	Format string
 }
 
 func (p ProviderStats) identity() ProviderIdentity {
@@ -189,17 +195,19 @@ type Snapshot struct {
 
 // UseConfiguredProviders exposes only the running YAML entries, with empty
 // counters for accounts whose current model and priority have no samples yet.
-func (s *Snapshot) UseConfiguredProviders(configured []ProviderIdentity) {
+func (s *Snapshot) UseConfiguredProviders(configured []ConfiguredProvider) {
 	recorded := make(map[ProviderIdentity]ProviderStats, len(s.Providers))
 	for _, p := range s.Providers {
 		recorded[p.identity()] = p
 	}
 	s.Providers = make([]ProviderStats, 0, len(configured))
-	for _, id := range configured {
+	for _, provider := range configured {
+		id := provider.ProviderIdentity
 		p, ok := recorded[id]
 		if !ok {
 			p = ProviderStats{Name: id.Name, ModelID: id.ModelID, Priority: id.Priority}
 		}
+		p.Format = provider.Format
 		s.Providers = append(s.Providers, p)
 	}
 }

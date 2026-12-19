@@ -2,6 +2,19 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const C = require('../web/dashboard-core.js');
 
+test('provider format uses configuration, not names, and composes with the existing filters', () => {
+  const providers = [
+    { name: 'key-anthropic', format: 'openai', model_id: 'same', priority: 1 },
+    { name: 'other-key', format: 'anthropic', model_id: 'same', priority: 1 },
+    { name: 'third-key', format: 'anthropic', model_id: 'different', priority: 2 },
+    { name: 'legacy-key', model_id: 'same', priority: 1 }
+  ];
+  assert.deepEqual(C.providersByFormat(providers, 'all'), providers);
+  assert.deepEqual(C.providersByFormat(providers, 'openai'), [providers[0]]);
+  assert.deepEqual(C.providersByFormat(providers, 'anthropic'), providers.slice(1, 3));
+  assert.deepEqual(C.filterProviders(C.providersByFormat(providers, 'anthropic'), { model: 'same', priority: '1' }), [providers[1]]);
+});
+
 test('log ring preserves order and releases cleared rows', () => {
   const buffer = new C.LogBuffer(3);
   for (let i = 0; i < 20; i++) buffer.push('line-' + i);
