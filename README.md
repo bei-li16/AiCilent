@@ -44,9 +44,9 @@ OpenAI 兼容客户端可用 `GET /v1/models`（或 `GET /models`）发现模型
   "models": {
     "P1": {
       "name": "kimi-k3",
-      "attachment": true,
+      "attachment": false,
       "modalities": {
-        "input": ["text", "image"],
+        "input": ["text"],
         "output": ["text"]
       },
       "variants": {
@@ -70,9 +70,9 @@ OpenAI 兼容客户端可用 `GET /v1/models`（或 `GET /models`）发现模型
     },
     "P3": {
       "name": "deepseek-flash",
-      "attachment": false,
+      "attachment": true,
       "modalities": {
-        "input": ["text"],
+        "input": ["text", "image"],
         "output": ["text"]
       },
       "variants": {
@@ -86,7 +86,7 @@ OpenAI 兼容客户端可用 `GET /v1/models`（或 `GET /models`）发现模型
 }
 ```
 
-> `model` 键（P1/P2/P3）即路由模式，对应代理的优先级选择。`apiKey` 留空，代理使用 YAML 中配置的供应商密钥。上述客户端配置仅作示例，模态和思考参数需与实际账号接口能力匹配；`none` 受代理策略影响，不保证关闭思考。历史模型观测见 [`providerinfo.md`](providerinfo.md)，不能视为所有协议和档位的真实上游验收。
+> P1、P2、P3 对应代理的优先级入口。`apiKey` 留空，代理使用 YAML 中配置的供应商密钥。上例按 [2026-12-19 的 SenseNova 模型目录](providerinfo.md) 配置图片输入，三个入口中仅 P3 声明支持图片。更换上游时请同步调整 `attachment` 和 `modalities`。思考档位以实际接口为准，`none` 受代理策略影响，不保证关闭思考。
 
 #### Claude Code
 
