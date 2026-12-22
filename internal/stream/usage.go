@@ -82,9 +82,9 @@ func (m *UsageMeter) ObserveEvent(event Event, format string, at time.Time) {
 		case "message_delta":
 			m.ObserveJSON(data, format)
 		case "content_block_delta":
-			for _, field := range gjson.GetManyBytes(data, "delta.text", "delta.thinking", "delta.partial_json") {
-				generated = generated || field.Str != ""
-			}
+			generated = gjson.GetBytes(data, "delta.text").Str != "" ||
+				gjson.GetBytes(data, "delta.thinking").Str != "" ||
+				gjson.GetBytes(data, "delta.partial_json").Str != ""
 		case "content_block_start":
 			block := gjson.GetBytes(data, "content_block")
 			generated = block.Get("type").Str == "tool_use" || block.Get("text").Str != "" || block.Get("thinking").Str != ""
@@ -96,7 +96,7 @@ func (m *UsageMeter) ObserveEvent(event Event, format string, at time.Time) {
 		gjson.GetBytes(data, "choices").ForEach(func(_, choice gjson.Result) bool {
 			delta := choice.Get("delta")
 			generated = delta.Get("content").Str != "" || delta.Get("reasoning_content").Str != "" ||
-				delta.Get("reasoning").Str != "" || len(delta.Get("tool_calls").Array()) > 0 || delta.Get("function_call").IsObject()
+				delta.Get("reasoning").Str != "" || hasToolCalls(delta.Get("tool_calls")) || delta.Get("function_call").IsObject()
 			return !generated
 		})
 	}
@@ -106,6 +106,14 @@ func (m *UsageMeter) ObserveEvent(event Event, format string, at time.Time) {
 		}
 		m.LastOutput = at
 	}
+}
+
+func hasToolCalls(calls gjson.Result) bool {
+	if calls.IsArray() && gjson.Valid(calls.Raw) {
+		return calls.Get("0").Exists()
+	}
+	// Keep gjson's original handling of non-arrays and malformed input.
+	return len(calls.Array()) > 0
 }
 
 func IsUsageOnly(event Event) bool {

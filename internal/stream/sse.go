@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"strings"
 )
 
 const MaxEventBytes = 1 << 20
@@ -73,26 +72,32 @@ func (f *Framer) Next(final bool) (Event, bool, error) {
 }
 
 func parseEvent(raw []byte) Event {
-	e := Event{Raw: raw}
-	text := strings.ReplaceAll(strings.TrimPrefix(string(raw), "\ufeff"), "\r\n", "\n")
-	text = strings.ReplaceAll(text, "\r", "\n")
-	var data []string
-	for _, line := range strings.Split(text, "\n") {
-		if line == "" || strings.HasPrefix(line, ":") {
-			continue
-		}
-		field, value, _ := strings.Cut(line, ":")
-		value = strings.TrimPrefix(value, " ")
-		switch field {
-		case "event":
-			e.Type = value
-		case "data":
-			e.HasData = true
-			data = append(data, value)
+	var kind []byte
+	data := make([][]byte, 0, 1)
+	text := bytes.TrimPrefix(raw, []byte("\ufeff"))
+	// Split on both delimiters without normalizing a copy of the event.
+	// The extra empty line in CRLF has no fields.
+	for len(text) > 0 {
+		var chunk []byte
+		chunk, text, _ = bytes.Cut(text, []byte("\n"))
+		for len(chunk) > 0 {
+			var line []byte
+			line, chunk, _ = bytes.Cut(chunk, []byte("\r"))
+			field, value, _ := bytes.Cut(line, []byte(":"))
+			value = bytes.TrimPrefix(value, []byte(" "))
+			switch string(field) {
+			case "event":
+				kind = value
+			case "data":
+				data = append(data, value)
+			}
 		}
 	}
-	e.Data = []byte(strings.Join(data, "\n"))
-	return e
+	payload := bytes.Join(data, []byte("\n"))
+	if payload == nil { // A single empty data field still has non-nil Data.
+		payload = []byte{}
+	}
+	return Event{Raw: raw, Type: string(kind), Data: payload, HasData: len(data) != 0}
 }
 
 type Decoder struct {

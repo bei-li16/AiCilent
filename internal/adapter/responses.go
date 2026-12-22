@@ -1,6 +1,7 @@
 package adapter
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -302,9 +303,8 @@ func responsesOutputFromChoices(rawChoices interface{}) ([]interface{}, string) 
 	}
 
 	output := make([]interface{}, 0, 2)
-	var outputText strings.Builder
-	if content, ok := message["content"].(string); ok && content != "" {
-		outputText.WriteString(content)
+	outputText, _ := message["content"].(string)
+	if outputText != "" {
 		output = append(output, map[string]interface{}{
 			"id":     "msg_proxy",
 			"type":   "message",
@@ -312,7 +312,7 @@ func responsesOutputFromChoices(rawChoices interface{}) ([]interface{}, string) 
 			"role":   "assistant",
 			"content": []interface{}{map[string]interface{}{
 				"type":        "output_text",
-				"text":        content,
+				"text":        outputText,
 				"annotations": []interface{}{},
 			}},
 		})
@@ -340,7 +340,7 @@ func responsesOutputFromChoices(rawChoices interface{}) ([]interface{}, string) 
 			})
 		}
 	}
-	return output, outputText.String()
+	return output, outputText
 }
 
 func responsesUsage(rawUsage interface{}) map[string]interface{} {
@@ -401,17 +401,13 @@ func convertOpenAISSEToResponses(src io.Reader, dst io.Writer, meters ...*stream
 		if ew != nil && ew.err != nil {
 			return ew.err
 		}
-		line := scanner.Text()
-		if !strings.HasPrefix(line, "data: ") {
-			continue
-		}
-		data := strings.TrimPrefix(line, "data: ")
-		if data == "[DONE]" {
+		data := scanner.event.Data
+		if bytes.Equal(data, []byte("[DONE]")) {
 			state.finish(dst)
 			continue
 		}
 		var chunk map[string]interface{}
-		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+		if err := json.Unmarshal(data, &chunk); err != nil {
 			continue
 		}
 		state.consumeChunk(chunk, dst)

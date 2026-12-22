@@ -17,6 +17,13 @@ const CtxBodyKey = "request_body"
 // Enforce the multimodal allowance before the first allocation.
 const MaxRequestBodySize = 50 << 20
 
+// UseRequestFastPath is a tuning decision, not a request limit. Keep the
+// original allocation profile for small and very large bodies: changing it
+// delayed heap recovery when small requests followed a large context.
+func UseRequestFastPath(size int64) bool {
+	return size >= 32<<10 && size <= 8<<20
+}
+
 func DetectFormat() gin.HandlerFunc {
 	return detectFormat(MaxRequestBodySize)
 }
@@ -45,7 +52,7 @@ func detectFormat(limit int64) gin.HandlerFunc {
 			return
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
-		body, err := io.ReadAll(c.Request.Body)
+		body, err := readRequestBody(c.Request.Body, c.Request.ContentLength)
 		if err != nil {
 			var tooLarge *http.MaxBytesError
 			if errors.As(err, &tooLarge) {
@@ -70,6 +77,37 @@ func detectFormat(limit int64) gin.HandlerFunc {
 		}
 		c.Set(CtxFormatKey, format)
 		c.Next()
+	}
+}
+
+// The caller enforces the actual limit with MaxBytesReader. Double only as
+// data arrives, stopping at the declared length plus one byte for the EOF
+// probe. Never allocate a whole large body from an untrusted header.
+func readRequestBody(r io.Reader, length int64) ([]byte, error) {
+	if !UseRequestFastPath(length) {
+		return io.ReadAll(r)
+	}
+	target := int(length) + 1
+	body := make([]byte, 0, min(target, 4096))
+	for {
+		n, err := r.Read(body[len(body):cap(body)])
+		body = body[:len(body)+n]
+		if err == io.EOF {
+			return body, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if len(body) == cap(body) {
+			// The extra byte disproves the hint. Fall back to the original
+			// growth policy; the prefix already passed through MaxBytesReader.
+			if len(body) == target {
+				return io.ReadAll(io.MultiReader(bytes.NewReader(body), r))
+			}
+			next := make([]byte, len(body), min(2*len(body), target))
+			copy(next, body)
+			body = next
+		}
 	}
 }
 

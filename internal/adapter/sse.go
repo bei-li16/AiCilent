@@ -30,6 +30,8 @@ func (s *eventScanner) Scan() bool {
 	if s.done {
 		return false
 	}
+	// The next read may block; don't retain the previous event while waiting.
+	s.event = stream.Event{}
 	for {
 		e, err := s.decoder.Next()
 		if err != nil {
@@ -56,5 +58,4 @@ func (s *eventScanner) Scan() bool {
 	}
 }
 
-func (s *eventScanner) Text() string { return "data: " + string(s.event.Data) }
-func (s *eventScanner) Err() error   { return s.err }
+func (s *eventScanner) Err() error { return s.err }

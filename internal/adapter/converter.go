@@ -267,7 +267,7 @@ func ConvertResponse(body []byte, fromFormat, toFormat, model string) ([]byte, e
 
 		// Process content blocks
 		content, _ := raw["content"].([]interface{})
-		var textContent string
+		textParts := make([]string, 0, 1)
 		var toolCalls []map[string]interface{}
 
 		for _, c := range content {
@@ -278,8 +278,9 @@ func ConvertResponse(body []byte, fromFormat, toFormat, model string) ([]byte, e
 			blockType, _ := block["type"].(string)
 			switch blockType {
 			case "text":
-				text, _ := block["text"].(string)
-				textContent += text
+				if text, _ := block["text"].(string); text != "" {
+					textParts = append(textParts, text)
+				}
 			case "tool_use":
 				id, _ := block["id"].(string)
 				name, _ := block["name"].(string)
@@ -297,7 +298,7 @@ func ConvertResponse(body []byte, fromFormat, toFormat, model string) ([]byte, e
 		}
 
 		msg := openAIResp["choices"].([]map[string]interface{})[0]["message"].(map[string]interface{})
-		msg["content"] = textContent
+		msg["content"] = strings.Join(textParts, "")
 		if len(toolCalls) > 0 {
 			msg["tool_calls"] = toolCalls
 		}
@@ -478,7 +479,6 @@ func convertAnthropicSSEToOpenAI(src io.Reader, dst io.Writer, meters ...*stream
 
 	ew, _ := dst.(*errorTrackingWriter)
 
-	var currentEvent string
 	// Track content blocks by index
 	blocks := make(map[int]blockTracker)
 	// Track the next tool call index for OpenAI format
@@ -488,20 +488,13 @@ func convertAnthropicSSEToOpenAI(src io.Reader, dst io.Writer, meters ...*stream
 		if ew != nil && ew.err != nil {
 			return ew.err
 		}
-		line := scanner.Text()
-		currentEvent = scanner.event.Type
-
-		if !strings.HasPrefix(line, "data: ") {
-			continue
-		}
-
-		dataStr := strings.TrimPrefix(line, "data: ")
-		if dataStr == "[DONE]" {
+		data := scanner.event.Data
+		if bytes.Equal(data, []byte("[DONE]")) {
 			writeSSEDone(dst)
 			continue
 		}
 
-		switch currentEvent {
+		switch scanner.event.Type {
 		case "message_start":
 			var msg struct {
 				Type    string `json:"type"`
@@ -510,7 +503,7 @@ func convertAnthropicSSEToOpenAI(src io.Reader, dst io.Writer, meters ...*stream
 					Role string `json:"role"`
 				} `json:"message"`
 			}
-			if err := json.Unmarshal([]byte(dataStr), &msg); err == nil && msg.Message.Role != "" {
+			if err := json.Unmarshal(data, &msg); err == nil && msg.Message.Role != "" {
 				oaChunk := map[string]interface{}{
 					"choices": []map[string]interface{}{
 						{
@@ -527,7 +520,7 @@ func convertAnthropicSSEToOpenAI(src io.Reader, dst io.Writer, meters ...*stream
 				Index        int             `json:"index"`
 				ContentBlock json.RawMessage `json:"content_block"`
 			}
-			if err := json.Unmarshal([]byte(dataStr), &block); err != nil {
+			if err := json.Unmarshal(data, &block); err != nil {
 				continue
 			}
 
@@ -585,7 +578,7 @@ func convertAnthropicSSEToOpenAI(src io.Reader, dst io.Writer, meters ...*stream
 				Index int             `json:"index"`
 				Delta json.RawMessage `json:"delta"`
 			}
-			if err := json.Unmarshal([]byte(dataStr), &delta); err != nil {
+			if err := json.Unmarshal(data, &delta); err != nil {
 				continue
 			}
 
@@ -659,7 +652,7 @@ func convertAnthropicSSEToOpenAI(src io.Reader, dst io.Writer, meters ...*stream
 					OutputTokens int `json:"output_tokens"`
 				} `json:"usage"`
 			}
-			if err := json.Unmarshal([]byte(dataStr), &delta); err != nil {
+			if err := json.Unmarshal(data, &delta); err != nil {
 				continue
 			}
 
@@ -718,14 +711,8 @@ func convertOpenAISSETOAnthropic(src io.Reader, dst io.Writer, meters ...*stream
 		if ew != nil && ew.err != nil {
 			return ew.err
 		}
-		line := scanner.Text()
-
-		if !strings.HasPrefix(line, "data: ") {
-			continue
-		}
-
-		dataStr := strings.TrimPrefix(line, "data: ")
-		if dataStr == "[DONE]" {
+		data := scanner.event.Data
+		if bytes.Equal(data, []byte("[DONE]")) {
 			writeAnthropicEvent(dst, "message_stop", map[string]string{"type": "message_stop"})
 			continue
 		}
@@ -737,7 +724,7 @@ func convertOpenAISSETOAnthropic(src io.Reader, dst io.Writer, meters ...*stream
 				FinishReason *string         `json:"finish_reason"`
 			} `json:"choices"`
 		}
-		if err := json.Unmarshal([]byte(dataStr), &chunk); err != nil || len(chunk.Choices) == 0 {
+		if err := json.Unmarshal(data, &chunk); err != nil || len(chunk.Choices) == 0 {
 			continue
 		}
 

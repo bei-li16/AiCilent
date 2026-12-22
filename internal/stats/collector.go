@@ -236,6 +236,31 @@ type AttemptStats struct {
 const recentAttemptsCap = 200
 const trendRequestCap = 100
 
+// Keep writes under the collector lock O(1). Only readers need chronological order.
+type recentHistory[T any] struct {
+	items  []T
+	oldest int
+}
+
+func (h *recentHistory[T]) add(v T) {
+	if len(h.items) < recentAttemptsCap {
+		h.items = append(h.items, v)
+		return
+	}
+	h.items[h.oldest] = v
+	h.oldest = (h.oldest + 1) % recentAttemptsCap
+}
+
+func (h *recentHistory[T]) snapshot() []T {
+	if len(h.items) == 0 {
+		return nil
+	}
+	out := make([]T, len(h.items))
+	n := copy(out, h.items[h.oldest:])
+	copy(out[n:], h.items[:h.oldest])
+	return out
+}
+
 type Collector struct {
 	revision        atomic.Uint64
 	mu              sync.Mutex
@@ -269,8 +294,8 @@ type Collector struct {
 	trendSeq       uint64
 	trendRecent    [trendRequestCap]string
 	trendIDs       map[string]uint64
-	recentAttempts []AttemptStats
-	recentRequests []RequestTiming
+	recentAttempts recentHistory[AttemptStats]
+	recentRequests recentHistory[RequestTiming]
 	usage          usageHistory
 }
 
@@ -394,14 +419,10 @@ func (c *Collector) record(requestID, name, modelID string, priority int, succes
 	if canceled {
 		outcome, recordedStatus = "canceled", 0
 	}
-	c.recentAttempts = append(c.recentAttempts, AttemptStats{
+	c.recentAttempts.add(AttemptStats{
 		RequestID: requestID, Provider: name, ModelID: modelID, Priority: priority,
 		Success: success, Outcome: outcome, StatusCode: recordedStatus, LatencyMs: latMs, Timestamp: time.Now(),
 	})
-	if len(c.recentAttempts) > recentAttemptsCap {
-		copy(c.recentAttempts, c.recentAttempts[len(c.recentAttempts)-recentAttemptsCap:])
-		c.recentAttempts = c.recentAttempts[:recentAttemptsCap]
-	}
 	c.totalReq.Add(1)
 	// All attempts are counted; cancellations are excluded only from failures
 	// and health-rate windows, consistently with the per-provider counters.
@@ -496,8 +517,8 @@ func (c *Collector) Snapshot() Snapshot {
 	prioLatency := cloneSeries(c.prioLatency)
 	modelLatency := cloneSeries(c.modelLatency)
 	trendSeq := c.trendSeq
-	recentAttempts := append([]AttemptStats(nil), c.recentAttempts...)
-	recentRequests := append([]RequestTiming(nil), c.recentRequests...)
+	recentAttempts := c.recentAttempts.snapshot()
+	recentRequests := c.recentRequests.snapshot()
 	totalReq, totalClient := c.totalReq.Load(), c.totalClient.Load()
 	clientCompleted, clientSuccess := c.clientCompleted, c.clientSuccess
 	resetEpoch := c.clientEpoch
@@ -565,11 +586,7 @@ func (c *Collector) RecordRequestTiming(sample RequestTiming) {
 	defer c.revision.Add(1)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if len(c.recentRequests) == recentAttemptsCap {
-		copy(c.recentRequests, c.recentRequests[1:])
-		c.recentRequests = c.recentRequests[:recentAttemptsCap-1]
-	}
-	c.recentRequests = append(c.recentRequests, sample)
+	c.recentRequests.add(sample)
 }
 
 func (c *Collector) SetRunning(v bool) {
@@ -611,8 +628,8 @@ func (c *Collector) Reset() {
 	c.trendSeq = 0
 	c.trendRecent = [trendRequestCap]string{}
 	clear(c.trendIDs)
-	c.recentAttempts = nil
-	c.recentRequests = nil
+	c.recentAttempts = recentHistory[AttemptStats]{}
+	c.recentRequests = recentHistory[RequestTiming]{}
 	c.totalReq.Store(0)
 	c.totalClient.Store(0)
 	c.clientCompleted, c.clientSuccess = 0, 0

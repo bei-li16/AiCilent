@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -11,21 +12,22 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Only serialized immutable bytes are shared. Mutations invalidate immediately;
-// the second key keeps uptime and CB countdown current.
+// Keep the detached, ordered snapshots as cache keys instead of serializing
+// them on every poll. The second key keeps uptime and CB countdown current.
 func serveStats(collector *stats.Collector, engine *router.Engine) gin.HandlerFunc {
 	build := dashboardBuildID()
 	var mu sync.Mutex
 	var payload []byte
 	var lastRevision uint64
 	var lastSecond int64
-	var lastDimensions string
+	var lastProviders []stats.ConfiguredProvider
+	var lastCB []stats.CBState
 	return func(c *gin.Context) {
 		configured, cb := engine.ConfiguredProviders(), engine.CBSnapshot()
-		dimensions, _ := json.Marshal([]interface{}{configured, cb})
 		revision, second := collector.Revision(), time.Now().Unix()
 		mu.Lock()
-		if payload == nil || revision != lastRevision || second != lastSecond || string(dimensions) != lastDimensions {
+		if payload == nil || revision != lastRevision || second != lastSecond ||
+			!slices.Equal(configured, lastProviders) || !slices.Equal(cb, lastCB) {
 			snap := collector.Snapshot()
 			snap.UseConfiguredProviders(configured)
 			snap.CB = cb
@@ -43,7 +45,8 @@ func serveStats(collector *stats.Collector, engine *router.Engine) gin.HandlerFu
 				}
 			}
 			payload, _ = json.Marshal(snap)
-			lastRevision, lastSecond, lastDimensions = revision, second, string(dimensions)
+			lastRevision, lastSecond = revision, second
+			lastProviders, lastCB = configured, cb
 		}
 		data := payload
 		mu.Unlock()

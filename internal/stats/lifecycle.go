@@ -54,29 +54,26 @@ func (c *Collector) ReconcileProviders(ids []ProviderIdentity) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.configured = make(map[ProviderIdentity]bool, len(ids))
-	models, priorities := make(map[string]bool), make(map[int]bool)
+	// No provider can have an archive before the first removal. Probe once
+	// per reconciliation, not once per provider, and never cache across reloads.
+	checkDir, missingDir := c.statsPath != "" && len(ids) > 1, false
 	for _, id := range ids {
 		c.configured[id] = true
-		models[id.ModelID], priorities[id.Priority] = true, true
-		if c.providers[id] == nil && c.statsPath != "" {
-			if p := c.loadArchived(id); p != nil {
-				c.providers[id] = p
+		if c.providers[id] != nil || c.statsPath == "" || missingDir {
+			continue
+		}
+		if checkDir {
+			checkDir = false
+			if _, err := os.Stat(c.statsPath + ".archive"); os.IsNotExist(err) {
+				missingDir = true
+				continue
 			}
+		}
+		if p := c.loadArchived(id); p != nil {
+			c.providers[id] = p
 		}
 	}
 	c.archiveInactiveLocked()
-	for model := range c.modelLatency {
-		if !models[model] {
-			delete(c.modelLatency, model)
-		}
-	}
-	for priority := range c.prioSeries {
-		if !priorities[priority] {
-			delete(c.prioSeries, priority)
-			delete(c.prioLatency, priority)
-			delete(c.prioWin, priority)
-		}
-	}
 	c.revision.Add(1)
 }
 

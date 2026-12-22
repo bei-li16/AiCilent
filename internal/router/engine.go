@@ -1683,6 +1683,11 @@ func normalizeProviderReasoning(body []byte, provider *config.Provider, effortOn
 // an unparsable body, a missing messages array, or a marshal error leaves the
 // original bytes in place.
 func normalizeDeveloperRole(body []byte) []byte {
+	// A Unicode escape can spell part of the role without the literal name.
+	if middleware.UseRequestFastPath(int64(len(body))) &&
+		!bytes.Contains(body, []byte("developer")) && !bytes.Contains(body, []byte(`\u`)) {
+		return body
+	}
 	if !gjson.ValidBytes(body) {
 		return body
 	}

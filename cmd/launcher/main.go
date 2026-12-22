@@ -825,6 +825,14 @@ func showConfigEditor(a fyne.App, parent fyne.Window, pm *proxyManager) {
 	cfgWin.Show()
 }
 
+// Avoid materializing the providers and chart histories just to check the
+// forwarding switch. A map preserves exact key matching and last-key wins.
+func readRunning(r io.Reader) bool {
+	var stats map[string]json.RawMessage
+	_ = json.NewDecoder(r).Decode(&stats)
+	return string(stats["running"]) == "true"
+}
+
 func pollStatus(pm *proxyManager, statusLabel, addrLabel, uptimeLabel, provLabel *widget.Label) {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
@@ -844,11 +852,9 @@ func pollStatus(pm *proxyManager, statusLabel, addrLabel, uptimeLabel, provLabel
 		if err != nil {
 			continue
 		}
-		var stats map[string]interface{}
-		json.NewDecoder(resp.Body).Decode(&stats)
+		running := readRunning(resp.Body)
 		resp.Body.Close()
 
-		running, _ := stats["running"].(bool)
 		statusText := "● 已停用"
 		if running {
 			statusText = "● 运行中"
